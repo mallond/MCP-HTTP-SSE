@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Hello HTTP/SSE</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root {
+      --bg: #0b0c10;
+      --card: #12141a;
+      --text: #e6e8ef;
+      --muted: #98a1b3;
+      --accent: #5ee1a0;
+      --border: #1f2330;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      background: radial-gradient(1200px 600px at 20% 0%, #0f1220, var(--bg));
+      color: var(--text);
+      font: 15px/1.6 ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial;
+    }
+    .wrap {
+      max-width: 720px;
+      margin: 48px auto;
+      padding: 0 16px;
+    }
+    h1 {
+      margin: 0 0 16px;
+      letter-spacing: .2px;
+      font-size: 28px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      margin: 16px 0;
+      box-shadow: 0 10px 30px rgba(0,0,0,.25);
+    }
+    .status { color: var(--muted); margin-bottom: 8px; }
+    .log {
+      min-height: 150px;
+      max-height: 360px;
+      overflow: auto;
+      padding: 12px;
+      border-radius: 12px;
+      background: #0e1117;
+      border: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    #form { display: flex; gap: 8px; }
+    #form input {
+      flex: 1;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #0e1117;
+      color: var(--text);
+      outline: none;
+    }
+    #form input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(94,225,160,.15);
+    }
+    #form button {
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 0;
+      background: var(--accent);
+      color: #061a12;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .sent { margin-top: 8px; color: var(--muted); }
+    .foot { margin-top: 24px; color: var(--muted); text-align: center; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>HTTP/SSE — Hello & Echo</h1>
+
+    <section class="card">
+      <h2>Stream</h2>
+      <div id="status" class="status">🔌 connecting…</div>
+      <div id="log" class="log" aria-live="polite"></div>
+    </section>
+
+    <section class="card">
+      <h2>Send a message</h2>
+      <form id="form">
+        <input id="message" name="message" type="text"
+               placeholder="Type something to echo…" required autocomplete="off"/>
+        <button type="submit">Send</button>
+      </form>
+      <div id="sent" class="sent" hidden>✅ sent</div>
+    </section>
+
+    <footer class="foot">
+      <small>Vanilla Node + EventSource. No deps.</small>
+    </footer>
+  </main>
+
+  <script>
+    var logEl = document.getElementById("log");
+    var statusEl = document.getElementById("status");
+    var form = document.getElementById("form");
+    var input = document.getElementById("message");
+    var sent = document.getElementById("sent");
+
+    function append(kind, payload) {
+      var time = new Date().toLocaleTimeString();
+      var line = "[" + time + "] " + kind.toUpperCase() + ": " + payload;
+      var div = document.createElement("div");
+      div.textContent = line;
+      logEl.appendChild(div);
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function connectSSE() {
+      var es = new EventSource("/events");
+      es.addEventListener("open", function() {
+        statusEl.textContent = "✅ connected";
+      });
+      es.addEventListener("error", function() {
+        statusEl.textContent = "⚠️ disconnected — retrying…";
+      });
+      es.addEventListener("hello", function(e) {
+        var obj = JSON.parse(e.data || "{}");
+        append("hello", obj.text || "");
+      });
+      es.addEventListener("echo", function(e) {
+        var obj = JSON.parse(e.data || "{}");
+        append("echo", obj.text + " (" + obj.at + ")");
+      });
+    }
+
+    form.addEventListener("submit", function(e) {
+      e.preventDefault();
+      var message = input.value.trim();
+      if (!message) return;
+
+      fetch("http://localhost:3000/echo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: message })
+      })
+      .then(function(res) { return res.json(); })
+      .then(function(json) {
+        if (json.ok) {
+          sent.hidden = false;
+          setTimeout(function() { sent.hidden = true; }, 900);
+          input.value = "";
+          input.focus();
+        }
+      })
+      .catch(function(err) {
+        append("error", String(err));
+      });
+    });
+
+    connectSSE();
+  </script>
+</body>
+</html>
